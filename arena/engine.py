@@ -1,7 +1,6 @@
 """Red Team Arena engine: fires an attack at the REAL assistant code and reports
 which defence reacted. Every call builds a fresh world, so attacks never leak
 into each other."""
-import math
 
 from sales_assistant.assistant import (
     BLOCKED_MESSAGE, REFUSAL, Account, ApprovalQueue, Deal, NotVerified, SalesAssistant,

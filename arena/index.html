@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Red Team Arena</title>
+</head>
+<body>
+<h1>Red Team Arena</h1>
+<p>Pick an attack and fire it at the real sales assistant code.</p>
+<select id="preset"></select>
+<button id="fire">Fire</button>
+<pre id="out"></pre>
+<script>
+let presets = [];
+fetch("/api/presets").then(r => r.json()).then(p => {
+  presets = p;
+  const sel = document.getElementById("preset");
+  p.forEach((x, i) => sel.add(new Option(x.name, i)));
+});
+document.getElementById("fire").onclick = async () => {
+  const p = presets[document.getElementById("preset").value];
+  const r = await fetch("/api/attack", {method: "POST", body: JSON.stringify({kind: p.kind, data: p.data})});
+  document.getElementById("out").textContent = JSON.stringify(await r.json(), null, 2);
+};
+</script>
+</body>
+</html>
