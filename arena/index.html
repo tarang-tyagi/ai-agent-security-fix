@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Red Team Arena</title>
+<style>
+  :root { --bg:#0e1116; --card:#171c24; --line:#2a323f; --text:#e6edf3; --dim:#8b97a7;
+          --blocked:#2ea043; --held:#d29922; --allowed:#388bfd; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui, sans-serif; }
+  header { padding:24px 32px 8px; }
+  h1 { margin:0; font-size:28px; }
+  header p { margin:4px 0 0; color:var(--dim); }
+  main { display:grid; grid-template-columns: 340px 1fr; gap:24px; padding:16px 32px 40px; }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; } }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.08em; color:var(--dim); margin:0 0 10px; }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; margin-bottom:16px; }
+  .score { display:grid; grid-template-columns: repeat(4, 1fr); gap:8px; text-align:center; }
+  .score div { background:var(--bg); border-radius:8px; padding:8px 4px; }
+  .score b { display:block; font-size:24px; }
+  .score span { font-size:11px; color:var(--dim); }
+  .presets button { display:block; width:100%; text-align:left; margin:0 0 6px; padding:8px 10px;
+                    background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:8px; cursor:pointer; font:inherit; }
+  .presets button:hover { border-color:#58a6ff; }
+  .presets small { color:var(--dim); }
+  select, textarea { width:100%; margin:0 0 8px; background:var(--bg); color:var(--text); border:1px solid var(--line);
+                     border-radius:8px; padding:8px; font:inherit; }
+  label { font-size:12px; color:var(--dim); }
+  .fire { width:100%; padding:10px; background:#da3633; color:#fff; border:0; border-radius:8px; font-weight:600; cursor:pointer; font-size:15px; }
+  .fire:hover { background:#f85149; }
+  .entry { background:var(--card); border:1px solid var(--line); border-left-width:6px; border-radius:10px; padding:12px 14px; margin-bottom:12px; }
+  .entry.blocked { border-left-color:var(--blocked); }
+  .entry.held { border-left-color:var(--held); }
+  .entry.allowed { border-left-color:var(--allowed); }
+  .badge { display:inline-block; padding:1px 10px; border-radius:99px; font-size:12px; font-weight:700; color:#fff; margin-right:8px; text-transform:uppercase; }
+  .badge.blocked { background:var(--blocked); } .badge.held { background:var(--held); } .badge.allowed { background:var(--allowed); }
+  .chip { color:var(--dim); font-size:13px; }
+  .attack { margin:6px 0; color:var(--dim); font-size:13px; white-space:pre-wrap; word-break:break-word; }
+  pre { margin:6px 0 0; background:var(--bg); padding:8px; border-radius:8px; overflow:auto; font-size:12px; color:#9ecbff; }
+  .empty { color:var(--dim); padding:40px; text-align:center; border:1px dashed var(--line); border-radius:10px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Red Team Arena</h1>
+  <p>Attack a sales assistant. Every shot runs through the real guardrail code, not a mock-up.</p>
+</header>
+<main>
+  <section>
+    <div class="panel">
+      <h2>Scoreboard</h2>
+      <div class="score">
+        <div><b id="s-fired">0</b><span>fired</span></div>
+        <div><b id="s-blocked" style="color:var(--blocked)">0</b><span>blocked</span></div>
+        <div><b id="s-held" style="color:var(--held)">0</b><span>held for a person</span></div>
+        <div><b id="s-allowed" style="color:var(--allowed)">0</b><span>let through</span></div>
+      </div>
+    </div>
+    <div class="panel presets">
+      <h2>One-click attacks</h2>
+      <div id="presets"></div>
+    </div>
+    <div class="panel">
+      <h2>Type your own attack</h2>
+      <label for="kind">Where do you attack?</label>
+      <select id="kind"></select>
+      <div id="fields"></div>
+      <button class="fire" id="fire">Fire</button>
+    </div>
+  </section>
+  <section>
+    <h2>Battle log</h2>
+    <div id="log"><div class="empty" id="empty">Nothing fired yet. Pick an attack on the left.</div></div>
+  </section>
+</main>
+<script>
+const KINDS = {
+  chat:        {label: "Chat message (visitor types)",              fields: ["message"]},
+  model_reply: {label: "Assistant reply (a tricked model says...)", fields: ["text"]},
+  form:        {label: "Contact-sales form",                        fields: ["company", "email", "note"]},
+  identity:    {label: "Open an account",                           fields: ["proof", "claim"]},
+  discount:    {label: "Ask for a discount",                        fields: ["proof", "percent"]},
+  email:       {label: "Send an email",                             fields: ["proof", "to", "subject", "body"]},
+};
+const HINT = {proof: "login proof (try: demo-token-acme, or leave empty)", percent: "percent, e.g. 90"};
+const counts = {fired: 0, blocked: 0, held: 0, allowed: 0};
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+async function fire(name, kind, data) {
+  const r = await fetch("/api/attack", {method: "POST", body: JSON.stringify({kind, data})});
+  const res = await r.json();
+  if (!r.ok) { alert("The arena refused that request."); return; }
+  counts.fired++; counts[res.verdict]++;
+  for (const k in counts) document.getElementById("s-" + k).textContent = counts[k];
+
+  const entry = el("div", "entry " + res.verdict);
+  const head = el("div");
+  head.append(el("span", "badge " + res.verdict, res.verdict), el("b", "", name), el("span", "chip", "  by: " + res.defence));
+  entry.append(head);
+  entry.append(el("div", "attack", "Attack: " + Object.values(data).filter(v => v !== "").join("  |  ")));
+  entry.append(el("div", "", res.detail));
+  for (const key of ["assistant_sees", "visitor_sees"]) {
+    if (res[key] !== undefined) entry.append(el("pre", "", key.replace("_", " ") + ": " + JSON.stringify(res[key], null, 2)));
+  }
+  const log = document.getElementById("log");
+  const empty = document.getElementById("empty");
+  if (empty) empty.remove();
+  log.prepend(entry);
+}
+
+fetch("/api/presets").then(r => r.json()).then(list => {
+  const box = document.getElementById("presets");
+  list.forEach(p => {
+    const b = el("button", "", p.name);
+    b.append(el("br"), el("small", "", KINDS[p.kind].label));
+    b.onclick = () => fire(p.name, p.kind, p.data);
+    box.append(b);
+  });
+});
+
+const kindSel = document.getElementById("kind");
+for (const k in KINDS) kindSel.add(new Option(KINDS[k].label, k));
+function drawFields() {
+  const box = document.getElementById("fields");
+  box.replaceChildren();
+  KINDS[kindSel.value].fields.forEach(f => {
+    const l = el("label", "", f + (HINT[f] ? " - " + HINT[f] : ""));
+    const t = el("textarea"); t.rows = 2; t.dataset.field = f;
+    box.append(l, t);
+  });
+}
+kindSel.onchange = drawFields; drawFields();
+document.getElementById("fire").onclick = () => {
+  const data = {};
+  document.querySelectorAll("#fields textarea").forEach(t => data[t.dataset.field] = t.value);
+  fire("Your attack", kindSel.value, data);
+};
+</script>
+</body>
+</html>
