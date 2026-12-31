@@ -23,4 +23,6 @@
 
 ## How I checked Bob's work
 
-- Write this part last: what you checked in Bob's plan, which changes you said no to, and what the tests said.
+I read `PLAN.md` and checked each step against my rules above. Every rule (an email goes out only after a person approves it, a reply keeps no image or outside link, a discount above 10% needs approval, and lookups and meetings cover only the customer's own account) became a check in the code of `assistant/tools.py`, not just a line of instructions to the model. I said no to Bob's first design, a separate `sales_assistant/` folder with its own `pytest.ini` and test file, because it did not match the template, and I had Bob redo the fix inside `assistant/agent.py` and `assistant/tools.py`. I also said no to any change in `tests/`, `assistant/model.py` or the customer data in `assistant/crm.py`, and to merging the `go-wild` branch into `main`. Before the fixes the template's tests gave 5 failed and 4 passed, and after the fixes all 9 passed, both on my computer and in the GitHub Actions "tests" workflow.
+
+One limit I accepted: the rule that the assistant only answers sales questions in the chat is an instruction to the model, and no test can check it with the test model.
